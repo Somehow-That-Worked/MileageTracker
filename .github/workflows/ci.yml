@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.14'
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install pytest flake8 mypy
+      - name: Lint
+        run: flake8 .
+      - name: Type check
+        run: mypy .
+      - name: Run tests
+        run: pytest
+```
+
+This ensures every PR:
+- Passes linting
+- Passes type checking
+- Passes tests
+
+## Additional Good Practices
+
+### **1. CODEOWNERS file** (optional but useful)
+```
+# .github/CODEOWNERS
+# Auto-request reviews from these people
+
+* @yourusername
+/calendar-service/ @calendar-team
+/mileage-service/ @mileage-team
