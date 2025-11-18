@@ -1,0 +1,55 @@
+services:
+  # OSRM data preparation service (runs once)
+  osrm-prepare:
+    image: ghcr.io/project-osrm/osrm-backend:latest
+    volumes:
+      - osrm-data:/data
+    entrypoint: /bin/sh
+    command: >
+      -c "
+      if [ ! -f /data/map.osrm ]; then
+        echo 'Downloading map data...';
+        apt-get update && apt-get install -y wget;
+
+        # Change this URL to your desired region
+        # Find regions at: http://download.geofabrik.de/
+        wget -O /data/map.osm.pbf http://download.geofabrik.de/north-america/us/texas-latest.osm.pbf;
+
+        echo 'Extracting routing data...';
+        osrm-extract -p /opt/car.lua /data/map.osm.pbf || exit 1;
+
+        echo 'Partitioning graph...';
+        osrm-partition /data/map.osrm || exit 1;
+
+        echo 'Customizing graph...';
+        osrm-customize /data/map.osrm || exit 1;
+
+        echo 'OSRM data preparation complete!';
+      else
+        echo 'OSRM data already prepared, skipping...';
+      fi
+      "
+    restart: "no"
+
+  # OSRM routing server
+  osrm-backend:
+    image: ghcr.io/project-osrm/osrm-backend:latest
+    ports:
+      - "5000:5000"
+    volumes:
+      - osrm-data:/data
+    command: osrm-routed --algorithm mld /data/map.osrm --max-table-size 10000
+    depends_on:
+      osrm-prepare:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+volumes:
+  osrm-data:
+    driver: local
